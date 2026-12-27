@@ -1,0 +1,31 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: local
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"] # the socket already answers during setup
+      interval: 2s
+      retries: 30
+
+  load: # copies the passages and their vectors into the database, then stops
+    build: .
+    command: ["python", "-m", "idsearch.database"]
+    environment: &database
+      DATABASE_URL: postgresql://postgres:local@db/postgres
+    volumes: &data ["./data:/app/data:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: .
+    environment: *database
+    volumes: *data
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      load: { condition: service_completed_successfully }
+
+volumes:
+  db:

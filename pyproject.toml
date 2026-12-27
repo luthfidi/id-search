@@ -1,0 +1,39 @@
+[project]
+name = "id-search"
+version = "0.1.0"
+description = "Does search by meaning beat keyword search for Indonesian questions?"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115",
+  "huggingface-hub>=0.26",
+  "numpy>=2",
+  "pgvector>=0.3",
+  "psycopg[binary,pool]>=3.2",
+  "pystemmer>=2.2",
+  "safetensors>=0.4",
+  "scipy>=1.14",
+  "torch>=2.5",
+  "transformers>=4.46,<5",
+  "uvicorn>=0.32",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.27", "pgserver>=0.1.4", "pytest>=8", "ruff>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+line-length = 110
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

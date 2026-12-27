@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indonesian search: words, meaning, both</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d9d6cf, #3a3a3a); --quiet: light-dark(#5c5a55, #a8a6a0); }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 76rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+  form { display: flex; gap: .5rem; }
+  input, button { font: inherit; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: .4rem; }
+  input { flex: 1; min-width: 0; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+  h2 { font-size: 1rem; margin: 0; }
+  .time, li p { color: var(--quiet); font-size: .875rem; margin: 0; }
+  ol { padding: 0; list-style: none; }
+  li { border-top: 1px solid var(--line); padding: .75rem 0; }
+  .again { color: var(--quiet); font-weight: 400; font-size: .875rem; }
+</style>
+<h1>Ask in Indonesian, compare three ways to search</h1>
+<form>
+  <input name="q" aria-label="Question" maxlength="300" required value="siapa presiden pertama Indonesia?">
+  <button>Search</button>
+</form>
+<main aria-live="polite"></main>
+<script>
+  const names = { keyword: "Words (BM25)", meaning: "Meaning (vectors)", combined: "Both" };
+  const main = document.querySelector("main");
+  const add = (parent, tag, text, className) => {
+    const element = parent.appendChild(document.createElement(tag));
+    element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  };
+  let latest = 0;
+  document.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const mine = ++latest;
+    const q = new FormData(event.target).get("q");
+    main.textContent = "Searching…";
+    try {
+      const answers = [];
+      for (const method of Object.keys(names)) { // one by one, so the times do not slow each other down
+        const response = await fetch(`search?${new URLSearchParams({ q, method })}`);
+        if (!response.ok) throw new Error(response.status);
+        answers.push(await response.json());
+      }
+      if (mine !== latest) return;
+      const counts = {};
+      for (const { method, results } of answers)
+        if (method !== "combined") for (const { id } of results) counts[id] = (counts[id] ?? 0) + 1;
+      main.textContent = "";
+      for (const { method, milliseconds, results } of answers) {
+        const column = main.appendChild(document.createElement("section"));
+        add(column, "h2", names[method]);
+        add(column, "p", results.length ? `${milliseconds} ms` : "Nothing found", "time");
+        const list = column.appendChild(document.createElement("ol"));
+        for (const { id, title, text } of results) {
+          const item = list.appendChild(document.createElement("li"));
+          const heading = add(item, "strong", title);
+          if (counts[id] > 1 && method !== "combined") add(heading, "span", " · found by both", "again");
+          add(item, "p", text);
+        }
+      }
+    } catch {
+      if (mine === latest) main.textContent = "The search failed. Try again.";
+    }
+  });
+  document.querySelector("form").requestSubmit();
+</script>
