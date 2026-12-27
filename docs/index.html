@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Where keyword search and search by meaning disagree</title>
+<meta name="description" content="183 Indonesian questions where keyword search, search by meaning, or both missed the answer. Compare the top five results side by side.">
+<style>
+  :root {
+    color-scheme: light dark;
+    --line: light-dark(#d9d6cf, #3a3a3a); --quiet: light-dark(#5c5a55, #a8a6a0);
+    --right: light-dark(#17713f, #57c78d); --on: light-dark(#1b1b19, #eeeeea); --on-ink: light-dark(#fff, #161615);
+  }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 80rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .5rem; text-wrap: balance; }
+  header p { max-width: 65ch; margin: 0 0 .75rem; }
+  a { color: inherit; text-underline-offset: 3px; }
+  button, select { font: inherit; color: inherit; min-height: 44px; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: .4rem; background: transparent; cursor: pointer; }
+  option { background: Canvas; color: CanvasText; }
+  button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: var(--on-ink); }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+  nav select { flex: 1 1 16rem; min-width: 0; }
+  #question { font-size: 1.25rem; line-height: 1.35; margin: 1.5rem 0 1rem; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 2rem 1.5rem; }
+  h3 { font-size: 1rem; margin: 0; }
+  ol { list-style: none; margin: .5rem 0 0; padding: 0; }
+  li { border-top: 1px solid var(--line); padding: .75rem 0; }
+  li p { margin: .25rem 0 0; font-size: .9rem; color: var(--quiet); overflow-wrap: anywhere; }
+  .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+  .text.open { display: block; }
+  .right { color: var(--right); font-weight: 600; }
+  .more { min-height: 32px; padding: 0; border: 0; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+</style>
+<header>
+  <h1>Where keyword search and search by meaning disagree</h1>
+  <p id="intro">Loading the questions…</p>
+  <p>The marks come from <a href="https://huggingface.co/datasets/miracl/miracl">MIRACL</a>, the public set of questions behind this test. Some of them look wrong: a result can hold the answer without being marked. How the test was done: <a href="https://github.com/luthfidi/id-search">github.com/luthfidi/id-search</a>.</p>
+</header>
+<nav aria-label="Questions">
+  <button data-group="meaning"></button>
+  <button data-group="keyword"></button>
+  <button data-group="neither"></button>
+  <select aria-label="Question"></select>
+  <button data-step="-1">Previous</button>
+  <button data-step="1">Next</button>
+</nav>
+<h2 id="question" lang="id" aria-live="polite"></h2>
+<main></main>
+<script type="module">
+  const $ = (selector) => document.querySelector(selector);
+  const columns = ["Keywords (BM25)", "Meaning (multilingual-e5-small)", "Both together"];
+  const groups = { meaning: "Only meaning found it", keyword: "Only keywords found it", neither: "Neither found it" };
+  const add = (parent, tag, text, className) => {
+    const element = parent.appendChild(document.createElement(tag));
+    element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  };
+
+  let data;
+  try {
+    const response = await fetch("data.json");
+    if (!response.ok) throw new Error(response.status);
+    data = await response.json();
+  } catch {
+    $("#intro").textContent = "The questions did not load. Reload the page to try again.";
+    throw new Error("data.json did not load");
+  }
+  const total = Object.values(data.groups).reduce((sum, list) => sum + list.length, 0);
+  $("#intro").textContent = `${data.questions} Indonesian questions, three ways to search 50,000 Wikipedia passages. For ${data.questions - total} questions, keywords and meaning both had a right passage in the top five. These are the other ${total}.`;
+
+  // The address holds the question, so a link opens the same one.
+  const find = (id) => Object.entries(data.groups).flatMap(([name, list]) => list.map((q, at) => ({ name, list, at, q }))).find(({ q }) => q.id === id);
+  const go = (id) => { location.hash = id; };
+
+  function show() {
+    const { name, list, at, q } = find(location.hash.slice(1)) ?? find(data.groups.meaning[0].id);
+    for (const button of document.querySelectorAll("[data-group]")) {
+      button.textContent = `${groups[button.dataset.group]} (${data.groups[button.dataset.group].length})`;
+      button.setAttribute("aria-pressed", button.dataset.group === name);
+    }
+    const select = $("select");
+    select.replaceChildren(...list.map((item) => new Option(item.text, item.id, false, item === q)));
+    $('[data-step="-1"]').disabled = at === 0;
+    $('[data-step="1"]').disabled = at === list.length - 1;
+    $("#question").textContent = q.text;
+    $("main").replaceChildren();
+    q.lists.forEach((found, i) => {
+      const column = $("main").appendChild(document.createElement("section"));
+      add(column, "h3", columns[i]);
+      const results = column.appendChild(document.createElement("ol"));
+      found.forEach(([number, label], place) => {
+        const [title, text] = data.passages[number];
+        const item = results.appendChild(document.createElement("li"));
+        add(item, "strong", `${place + 1}. ${title}`).lang = "id";
+        add(item, "p", label === 1 ? "✓ Marked as right" : label === 0 ? "Marked as not an answer" : "Not judged", label === 1 ? "right" : "");
+        add(item, "p", text, "text").lang = "id";
+      });
+    });
+    // Only now is every column as wide as it stays.
+    for (const text of document.querySelectorAll(".text")) {
+      if (text.scrollHeight <= text.clientHeight + 2) continue;
+      const more = add(text.parentElement, "button", "Show all", "more");
+      more.onclick = () => { more.textContent = text.classList.toggle("open") ? "Show less" : "Show all"; };
+    }
+  }
+
+  document.querySelector("nav").addEventListener("click", ({ target }) => {
+    if (target.dataset.group) go(data.groups[target.dataset.group][0].id);
+    if (target.dataset.step) $("select").selectedIndex += Number(target.dataset.step), go($("select").value);
+  });
+  $("select").addEventListener("change", () => go($("select").value));
+  addEventListener("hashchange", show);
+  show();
+</script>
