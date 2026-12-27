@@ -25,6 +25,7 @@ from idsearch.encode import Encoder
 from idsearch.metrics import ndcg
 
 EPOCHS, BATCH, LEARNING_RATE, TEMPERATURE = 3, 32, 2e-5, 0.05
+FROZEN_LAYERS = 6  # of 12
 
 
 def make_pairs(judged, rng):
@@ -78,8 +79,12 @@ def train(encoder, judged, validation, questions, texts, epochs=EPOCHS):
     rng = random.Random(0)
     torch.manual_seed(0)
     model = encoder.model
-    # The word table is 96 of the 118 million numbers. We have too few examples to change it well.
-    model.embeddings.word_embeddings.weight.requires_grad = False
+    # Only the upper layers learn. The word table is 96 of the 118 million numbers, and we have too few
+    # examples to change it well. Leaving the lower layers alone makes a step much cheaper.
+    model.requires_grad_(False)
+    model.encoder.layer[FROZEN_LAYERS:].requires_grad_(True)
+    # Work out each layer again on the way back, and keep only its input. That costs time and saves memory.
+    model.gradient_checkpointing_enable({"use_reentrant": False})
     trained = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trained, lr=LEARNING_RATE)
     steps = epochs * (len(make_pairs(judged, random.Random(0))) // BATCH)
@@ -95,10 +100,10 @@ def train(encoder, judged, validation, questions, texts, epochs=EPOCHS):
         pairs = make_pairs(judged, rng)
         for start in range(0, len(pairs) - BATCH + 1, BATCH):
             batch = pairs[start : start + BATCH]
-            passages = [right for _, right, _ in batch] + [wrong for _, _, wrong in batch]
-            q = encoder.embed([questions[question] for question, _, _ in batch])
-            p = encoder.embed([texts[passage] for passage in passages])
-            loss = batch_loss(q, p, find_also_right(batch, passages, judged))
+            asked, right, wrong = zip(*batch)
+            q = encoder.embed([questions[question] for question in asked])
+            p = torch.cat([encoder.embed([texts[passage] for passage in half]) for half in (right, wrong)])
+            loss = batch_loss(q, p, find_also_right(batch, right + wrong, judged))
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trained, 1.0)
             optimizer.step()

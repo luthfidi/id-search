@@ -1,0 +1,201 @@
+{
+  "questions": 960,
+  "methods": {
+    "postgres": {
+      "ndcg10": 0.5238,
+      "hit5": 0.7677,
+      "judged10": 0.4731
+    },
+    "keyword": {
+      "ndcg10": 0.6802,
+      "hit5": 0.8802,
+      "judged10": 0.6353
+    },
+    "meaning, general": {
+      "ndcg10": 0.457,
+      "hit5": 0.6885,
+      "judged10": 0.3411
+    },
+    "combined, general": {
+      "ndcg10": 0.6452,
+      "hit5": 0.8656,
+      "judged10": 0.5482
+    },
+    "meaning, trained": {
+      "ndcg10": 0.5184,
+      "hit5": 0.7604,
+      "judged10": 0.3945
+    },
+    "combined, trained": {
+      "ndcg10": 0.6754,
+      "hit5": 0.8906,
+      "judged10": 0.5811
+    },
+    "meaning, e5": {
+      "ndcg10": 0.6666,
+      "hit5": 0.8854,
+      "judged10": 0.5299
+    },
+    "combined, e5": {
+      "ndcg10": 0.7465,
+      "hit5": 0.9323,
+      "judged10": 0.6611
+    }
+  },
+  "differences": {
+    "postgres - keyword": {
+      "ndcg10": [
+        -0.1564,
+        -0.1724,
+        -0.1407
+      ],
+      "hit5": [
+        -0.1125,
+        -0.1354,
+        -0.0896
+      ]
+    },
+    "meaning, general - keyword": {
+      "ndcg10": [
+        -0.2232,
+        -0.2474,
+        -0.199
+      ],
+      "hit5": [
+        -0.1917,
+        -0.2229,
+        -0.1604
+      ]
+    },
+    "combined, general - keyword": {
+      "ndcg10": [
+        -0.035,
+        -0.0534,
+        -0.0172
+      ],
+      "hit5": [
+        -0.0146,
+        -0.0385,
+        0.0094
+      ]
+    },
+    "meaning, trained - keyword": {
+      "ndcg10": [
+        -0.1619,
+        -0.1848,
+        -0.1391
+      ],
+      "hit5": [
+        -0.1198,
+        -0.15,
+        -0.0906
+      ]
+    },
+    "combined, trained - keyword": {
+      "ndcg10": [
+        -0.0048,
+        -0.0213,
+        0.0116
+      ],
+      "hit5": [
+        0.0104,
+        -0.0115,
+        0.0323
+      ]
+    },
+    "meaning, e5 - keyword": {
+      "ndcg10": [
+        -0.0137,
+        -0.0342,
+        0.007
+      ],
+      "hit5": [
+        0.0052,
+        -0.0187,
+        0.0292
+      ]
+    },
+    "combined, e5 - keyword": {
+      "ndcg10": [
+        0.0662,
+        0.0526,
+        0.0799
+      ],
+      "hit5": [
+        0.0521,
+        0.0344,
+        0.0708
+      ]
+    },
+    "meaning, trained - meaning, general": {
+      "ndcg10": [
+        0.0613,
+        0.0493,
+        0.0735
+      ],
+      "hit5": [
+        0.0719,
+        0.051,
+        0.0938
+      ]
+    },
+    "combined, trained - combined, general": {
+      "ndcg10": [
+        0.0302,
+        0.0204,
+        0.0402
+      ],
+      "hit5": [
+        0.025,
+        0.0094,
+        0.0417
+      ]
+    },
+    "combined, general - meaning, general": {
+      "ndcg10": [
+        0.1882,
+        0.1734,
+        0.2029
+      ],
+      "hit5": [
+        0.1771,
+        0.1531,
+        0.2021
+      ]
+    },
+    "combined, trained - meaning, trained": {
+      "ndcg10": [
+        0.157,
+        0.1431,
+        0.1714
+      ],
+      "hit5": [
+        0.1302,
+        0.1083,
+        0.1531
+      ]
+    },
+    "combined, e5 - meaning, e5": {
+      "ndcg10": [
+        0.0799,
+        0.0672,
+        0.0924
+      ],
+      "hit5": [
+        0.0469,
+        0.0302,
+        0.0635
+      ]
+    }
+  },
+  "milliseconds": {
+    "postgres": 16.7,
+    "keyword": 0.3,
+    "encode, general": 27.4,
+    "compare all vectors": 5.7,
+    "encode, trained": 25.9,
+    "encode, e5": 31.1,
+    "vector index": 4.2
+  },
+  "index_finds_share_of_exact_top100": 0.922
+}
