@@ -1,0 +1,82 @@
+# id-search
+
+Does search by meaning beat keyword search for Indonesian questions?
+
+I built a chatbot over a news archive that searches by keyword, and I wanted to know what it misses. So I compared the options on [MIRACL](https://huggingface.co/datasets/miracl/miracl), a public set of Indonesian questions where people marked which Wikipedia passages answer them.
+
+**On its own, no. Together, yes.** The two miss different questions.
+
+| 960 questions, 50,000 passages | A right passage in the top five | nDCG@10 |
+|---|---:|---:|
+| Postgres' own word search | 76.8% | 0.524 |
+| Keywords (BM25) | 88.0% | 0.680 |
+| Meaning, a general model | 68.9% | 0.457 |
+| Meaning, the same model after I trained it | 76.0% | 0.518 |
+| Meaning, a model made for search ([multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)) | 88.5% | 0.667 |
+| **Keywords and meaning (e5) together** | **93.2%** | **0.747** |
+
+nDCG@10 is 1 when every right passage is at the top, and drops the further down they are. All scores with their 95% intervals are in [results/scores.json](results/scores.json).
+
+- Together they beat keywords by 5.2 points (95% interval 3.4 to 7.1).
+- Meaning alone does not beat keywords. The difference is 0.5 points and could be luck (-1.9 to 2.9).
+- Only keywords found a right passage for 68 questions, only meaning for 73. [Look at those questions](https://luthfidi.github.io/id-search/).
+
+![The search page: one question, with the results for keywords, for meaning and for both](docs/search.png)
+
+## What I would use
+
+For a chatbot over Indonesian text, both together. It adds about 30 ms per question on two CPU cores, and a model of 470 MB. When that is too much, BM25 alone is a good start. It did much better than the word search built into Postgres, whose ranking does not know how rare a word is.
+
+I would not add a general embedding model and expect it to beat keywords. It came last here.
+
+## Where I checked myself
+
+- **Is this BM25 any good?** On the full collection of 1.4 million passages it scores 0.444, against 0.449 in the published results.
+- **Did the test leak into my training?** At first, yes. 42 training questions repeated a test question, and another 196 had no answer left once I took out the passages that are answers in the test. Both are gone before training starts.
+- **Does e5 know the answers already?** Its makers trained it on MIRACL's training set, and half of the test questions share a right passage with that set. On the 471 that share nothing, both together still win: 90.7% against 86.0%.
+
+## What these numbers do not say
+
+- Searching 50,000 passages is easier than searching all 1.4 million. Do not compare these scores with published ones.
+- A passage that nobody judged counts as wrong. That is harder on search by meaning: people had judged 53% of its top ten, against 64% for keywords.
+- Some of the marks look wrong. For "Siapa pendiri hotel Hyatt Regency?" (who founded the Hyatt Regency hotels) the top five holds the article on the founder of the Hyatt chain, marked as not an answer.
+- The models read the first 128 tokens of a passage, and 38% of the passages are longer. BM25 reads all of it.
+- The questions are in formal Indonesian. People type differently in a chat.
+
+## Run it
+
+Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker, 3 GB of memory, and 3 GB of disk plus the Docker images.
+
+```sh
+uv sync
+uv run python -m idsearch.download    # questions, passages and two models, 1.1 GB
+uv run python -m idsearch.data        # take out the leaks, pick 50,000 passages
+uv run python -m idsearch.encode e5   # one vector per passage, about an hour on two CPU cores
+docker compose up                     # http://localhost:8000
+```
+
+`GET /search?q=siapa penemu telepon&method=combined&top=5` answers in JSON. `method` is `keyword`, `meaning` or `combined`.
+
+To repeat the test, make the other vectors too, then score everything:
+
+```sh
+uv run python -m idsearch.train           # 107 minutes on two CPU cores
+uv run python -m idsearch.encode general
+uv run python -m idsearch.encode trained
+DATABASE_URL=postgresql://postgres:local@localhost/postgres uv run python -m idsearch.evaluate
+uv run pytest
+```
+
+## The parts
+
+| File | What it does |
+|---|---|
+| `keyword.py` | BM25, written out so every number can be explained |
+| `encode.py` | Turns a text into 384 numbers |
+| `database.py` | The passages in Postgres, with a pgvector index |
+| `fusion.py` | Joins two result lists by position (reciprocal rank fusion) |
+| `api.py` | The search service (FastAPI) |
+| `train.py` | Trains the general model on 3,321 questions |
+| `evaluate.py`, `metrics.py` | The scores, and whether a difference is more than luck |
+
+MIRACL and the general model ([paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2)) are under Apache 2.0, multilingual-e5-small is under MIT. The passages come from Wikipedia (CC BY-SA). The list of filler words comes from Apache Lucene.
