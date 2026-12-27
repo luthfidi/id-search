@@ -3,7 +3,8 @@ import math
 import numpy as np
 import pytest
 
-from idsearch.data import normalise, remove_leaks, split_validation
+from idsearch.data import no_overlap, normalise, remove_leaks, split_validation
+from idsearch.explorer import group
 from idsearch.fusion import combine
 from idsearch.keyword import BM25, split_words
 from idsearch.metrics import difference, hit, ndcg
@@ -66,6 +67,19 @@ def test_leaks_are_removed():
     assert dropped == {"same_question": 1, "no_answer_left": 1, "labels": 2}
 
 
+def test_no_overlap_drops_questions_that_share_text_or_a_right_passage_with_train():
+    questions = {"same text": "Siapa Kartini?", "same answer": "b", "only a wrong passage": "c", "new": "d"}
+    judged = {
+        "same text": {"p1": 1},
+        "same answer": {"p2": 1, "p3": 0},
+        "only a wrong passage": {"p4": 1, "p5": 0},
+        "new": {"p6": 1},
+    }
+    train = {"t1": {"p9": 1}, "t2": {"p2": 1, "p4": 0, "p5": 1}}
+    left = no_overlap(questions, judged, {"t1": "siapa kartini", "t2": "lain"}, train)
+    assert left == ["only a wrong passage", "new"]
+
+
 def test_validation_questions_leave_training():
     judged = {str(i): {"p": 1} for i in range(10)}
     train, validation = split_validation(judged, size=3)
@@ -74,3 +88,7 @@ def test_validation_questions_leave_training():
 
 def test_normalise_ignores_case_and_punctuation():
     assert normalise("Dimana  Monas ?") == normalise("dimana monas")
+
+
+def test_explorer_groups():
+    assert [group(1, 1), group(1, 0), group(0, 1), group(0, 0)] == [None, "keyword", "meaning", "neither"]

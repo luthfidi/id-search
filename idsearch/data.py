@@ -51,6 +51,20 @@ def remove_leaks(questions, judged, held_questions, held_judged):
     return clean, dropped
 
 
+def no_overlap(questions, judged, train_questions, train_judged):
+    """The questions that repeat no training question and share no right passage with one.
+
+    The makers of e5 trained it on MIRACL's training set, so on the other questions it may know the answer.
+    """
+    texts = {normalise(train_questions[q]) for q in train_judged}
+    answers = {p for labels in train_judged.values() for p, label in labels.items() if label}
+    return [
+        q
+        for q, text in questions.items()
+        if normalise(text) not in texts and not any(label and p in answers for p, label in judged[q].items())
+    ]
+
+
 def split_validation(judged, size=VALIDATION_QUESTIONS, seed=0):
     """Hold back some train questions to choose settings with, so dev is only used for the final score."""
     questions = sorted(judged)

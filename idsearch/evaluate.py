@@ -13,7 +13,15 @@ import numpy as np
 import psycopg
 
 from idsearch import database
-from idsearch.data import DATA, SERVED, load_passages, passage_text, read_judgments, read_questions
+from idsearch.data import (
+    DATA,
+    SERVED,
+    load_passages,
+    no_overlap,
+    passage_text,
+    read_judgments,
+    read_questions,
+)
 from idsearch.encode import MODELS, Encoder
 from idsearch.fusion import combine
 from idsearch.keyword import BM25, best
@@ -90,6 +98,19 @@ def compare(scores, better, than):
     }
 
 
+def summarise(rankings, judged, questions):
+    scores = {method: score_method(found, judged, questions) for method, found in rankings.items()}
+    methods = {
+        method: {name: round(float(np.mean(values)), 4) for name, values in by.items()}
+        for method, by in scores.items()
+    }
+    pairs = [(method, "keyword") for method in scores if method != "keyword"]
+    pairs += [(f"{kind}, trained", f"{kind}, general") for kind in ("meaning", "combined")]
+    pairs += [(f"combined, {model}", f"meaning, {model}") for model in MODELS]
+    differences = {f"{better} - {than}": compare(scores, better, than) for better, than in pairs}
+    return {"questions": len(questions), "methods": methods, "differences": differences}
+
+
 def main():
     judged = read_judgments("dev")
     questions = {q: text for q, text in read_questions("dev").items() if any(judged[q].values())}
@@ -98,16 +119,11 @@ def main():
         connection = psycopg.connect(url, autocommit=True)
         database.prepare(connection)
     rankings, ms, index = rank_everything(questions, load_passages(), connection)
-    scores = {method: score_method(found, judged, questions) for method, found in rankings.items()}
-
-    summary = {"questions": len(questions), "methods": {}, "differences": {}}
-    for method, by in scores.items():
-        summary["methods"][method] = {name: round(float(np.mean(values)), 4) for name, values in by.items()}
-    pairs = [(method, "keyword") for method in scores if method != "keyword"]
-    pairs += [(f"{kind}, trained", f"{kind}, general") for kind in ("meaning", "combined")]
-    pairs += [(f"combined, {model}", f"meaning, {model}") for model in MODELS]
-    for better, than in pairs:
-        summary["differences"][f"{better} - {than}"] = compare(scores, better, than)
+    apart = no_overlap(questions, judged, read_questions("train"), read_judgments("train"))
+    summary = {
+        "all": summarise(rankings, judged, list(questions)),
+        "no_overlap": summarise(rankings, judged, apart),
+    }
     summary["milliseconds"] = ms
     summary["index_finds_share_of_exact_top100"] = index
 
