@@ -14,7 +14,6 @@ from torch.nn.functional import cross_entropy
 
 from idsearch.data import (
     DATA,
-    TUNED,
     load_passages,
     passage_text,
     read_judgments,
@@ -22,7 +21,7 @@ from idsearch.data import (
     remove_leaks,
     split_validation,
 )
-from idsearch.encode import embed, embed_all, load_model
+from idsearch.encode import Encoder
 from idsearch.metrics import ndcg
 
 EPOCHS, BATCH, LEARNING_RATE, TEMPERATURE = 3, 32, 2e-5, 0.05
@@ -60,13 +59,13 @@ def find_also_right(batch, passages, judged):
     )
 
 
-def validation_score(tokenizer, model, judged, questions, texts):
+def validation_score(encoder, judged, questions, texts):
     """Mean nDCG@10 on questions that were held back, searching all of their judged passages."""
-    model.eval()
+    encoder.model.eval()
     passages = sorted({p for labels in judged.values() for p in labels})
     ids = sorted(judged)
-    p_vectors = embed_all(tokenizer, model, [texts[p] for p in passages])
-    q_vectors = embed_all(tokenizer, model, [questions[q] for q in ids])
+    p_vectors = encoder.passages([texts[p] for p in passages])
+    q_vectors = encoder.questions([questions[q] for q in ids])
     scores = []
     for question, row in zip(ids, q_vectors @ p_vectors.T):
         ranked = [passages[i] for i in np.argsort(-row)[:10]]
@@ -74,13 +73,13 @@ def validation_score(tokenizer, model, judged, questions, texts):
     return float(np.mean(scores))
 
 
-def train(tokenizer, model, judged, validation, questions, texts, epochs=EPOCHS):
+def train(encoder, judged, validation, questions, texts, epochs=EPOCHS):
     """Returns the validation score before training and after every epoch. Also the weights of the best epoch."""
     rng = random.Random(0)
     torch.manual_seed(0)
-    model.embeddings.word_embeddings.weight.requires_grad = (
-        False  # 96 of 118 million numbers: too few examples
-    )
+    model = encoder.model
+    # The word table is 96 of the 118 million numbers. We have too few examples to change it well.
+    model.embeddings.word_embeddings.weight.requires_grad = False
     trained = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trained, lr=LEARNING_RATE)
     steps = epochs * (len(make_pairs(judged, random.Random(0))) // BATCH)
@@ -88,7 +87,7 @@ def train(tokenizer, model, judged, validation, questions, texts, epochs=EPOCHS)
     schedule = torch.optim.lr_scheduler.LambdaLR(
         optimizer, lambda s: min((s + 1) / warm_up, max(0.0, (steps - s) / max(1, steps - warm_up)))
     )
-    history = [validation_score(tokenizer, model, validation, questions, texts)]
+    history = [validation_score(encoder, validation, questions, texts)]
     print("before training", round(history[0], 4), flush=True)
     best = None
     for epoch in range(epochs):
@@ -97,8 +96,8 @@ def train(tokenizer, model, judged, validation, questions, texts, epochs=EPOCHS)
         for start in range(0, len(pairs) - BATCH + 1, BATCH):
             batch = pairs[start : start + BATCH]
             passages = [right for _, right, _ in batch] + [wrong for _, _, wrong in batch]
-            q = embed(tokenizer, model, [questions[question] for question, _, _ in batch])
-            p = embed(tokenizer, model, [texts[passage] for passage in passages])
+            q = encoder.embed([questions[question] for question, _, _ in batch])
+            p = encoder.embed([texts[passage] for passage in passages])
             loss = batch_loss(q, p, find_also_right(batch, passages, judged))
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trained, 1.0)
@@ -107,7 +106,7 @@ def train(tokenizer, model, judged, validation, questions, texts, epochs=EPOCHS)
             optimizer.zero_grad()
             if start // BATCH % 10 == 0:
                 print(f"epoch {epoch + 1} step {start // BATCH} loss {loss.item():.3f}", flush=True)
-        history.append(validation_score(tokenizer, model, validation, questions, texts))
+        history.append(validation_score(encoder, validation, questions, texts))
         print(f"after epoch {epoch + 1}", round(history[-1], 4), flush=True)
         if history[-1] == max(history):
             best = {name: p.detach().clone() for name, p in model.named_parameters() if p.requires_grad}
@@ -124,10 +123,9 @@ def load_training_data():
 
 
 if __name__ == "__main__":
-    tokenizer, model = load_model()
-    history, best = train(tokenizer, model, *load_training_data())
+    history, best = train(Encoder("general"), *load_training_data())
+    (DATA / "training.json").write_text(json.dumps({"validation_ndcg10": history}))
     if best is None:
         raise SystemExit(f"Training did not help on the validation questions: {history}")
-    save_file(best, TUNED)
-    TUNED.chmod(0o644)  # save_file makes it private, and the container runs as another user
-    (DATA / "training.json").write_text(json.dumps({"validation_ndcg10": history}))
+    save_file(best, DATA / "trained.safetensors")
+    (DATA / "trained.safetensors").chmod(0o644)  # save_file makes it private to one user

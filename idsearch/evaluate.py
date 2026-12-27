@@ -13,8 +13,8 @@ import numpy as np
 import psycopg
 
 from idsearch import database
-from idsearch.data import DATA, TUNED, load_passages, passage_text, read_judgments, read_questions
-from idsearch.encode import embed_all, load_model
+from idsearch.data import DATA, SERVED, load_passages, passage_text, read_judgments, read_questions
+from idsearch.encode import MODELS, Encoder
 from idsearch.fusion import combine
 from idsearch.keyword import BM25, best
 from idsearch.metrics import difference, hit, ndcg
@@ -30,12 +30,6 @@ def timed(questions, search):
         found[id] = search(question)
         milliseconds.append((time.perf_counter() - start) * 1000)
     return found, round(float(np.median(milliseconds)), 1)
-
-
-def encode_questions(questions, tuned):
-    """({question id: vector}, milliseconds), one question at a time, as the service does."""
-    tokenizer, model = load_model(tuned)
-    return timed(questions, lambda text: embed_all(tokenizer, model, [text])[0])
 
 
 def exact_search(passage_vectors, vector):
@@ -55,19 +49,22 @@ def rank_everything(questions, passages, connection=None):
         rankings["postgres"], ms["postgres"] = timed(questions, partial(database.word_search, connection))
     found, ms["keyword"] = timed(questions, BM25([passage_text(p) for p in passages]).search)
     rankings["keyword"] = with_ids(found)
-    for suffix, file, tuned in (("", "base.npy", False), (", trained", "tuned.npy", True)):
-        if tuned and not TUNED.exists():
-            continue
-        vectors, ms["encode the question"] = encode_questions(questions, tuned)
-        found, ms["compare all vectors"] = timed(
-            vectors, partial(exact_search, np.load(DATA / file).astype(np.float32))
-        )
-        meaning = rankings["meaning" + suffix] = with_ids(found)
-        rankings["combined" + suffix] = {q: combine(rankings["keyword"][q], meaning[q]) for q in questions}
+    question_vectors = {}
+    for model in MODELS:
+        encoder = Encoder(model)
+        # One question at a time, as the service does.
+        vectors, ms[f"encode, {model}"] = timed(questions, lambda text, e=encoder: e.questions([text])[0])
+        passage_vectors = np.load(DATA / f"{model}.npy").astype(np.float32)
+        found, ms["compare all vectors"] = timed(vectors, partial(exact_search, passage_vectors))
+        meaning = rankings[f"meaning, {model}"] = with_ids(found)
+        rankings[f"combined, {model}"] = {q: combine(rankings["keyword"][q], meaning[q]) for q in questions}
+        question_vectors[model] = vectors
     index = None
-    if connection:  # the vectors of the last model above, which is also the one in the database
-        found, ms["vector index"] = timed(vectors, partial(database.meaning_search, connection))
-        same = [len({p for p, _ in found[q]} & {p for p, _ in meaning[q]}) / 100 for q in questions]
+    if connection:  # the database holds the vectors of the served model
+        search = partial(database.meaning_search, connection)
+        found, ms["vector index"] = timed(question_vectors[SERVED], search)
+        exact = rankings[f"meaning, {SERVED}"]
+        same = [len({p for p, _ in found[q]} & {p for p, _ in exact[q]}) / 100 for q in questions]
         index = round(float(np.mean(same)), 3)
     return rankings, ms, index
 
@@ -107,8 +104,8 @@ def main():
     for method, by in scores.items():
         summary["methods"][method] = {name: round(float(np.mean(values)), 4) for name, values in by.items()}
     pairs = [(method, "keyword") for method in scores if method != "keyword"]
-    pairs += [(f"{m}, trained", m) for m in ("meaning", "combined") if f"{m}, trained" in scores]
-    pairs += [("combined, trained", "meaning, trained")] if TUNED.exists() else [("combined", "meaning")]
+    pairs += [(f"{kind}, trained", f"{kind}, general") for kind in ("meaning", "combined")]
+    pairs += [(f"combined, {model}", f"meaning, {model}") for model in MODELS]
     for better, than in pairs:
         summary["differences"][f"{better} - {than}"] = compare(scores, better, than)
     summary["milliseconds"] = ms

@@ -16,19 +16,31 @@ PASSAGES = [
 ]
 
 
-def fake_encode(text):
+class FakeEncoder:
     """One direction per topic, so the nearest passage is known in advance."""
-    vector = np.full(384, 0.01, dtype=np.float32)
-    for direction, words in enumerate((["peru", "lima"], ["bayar", "transfer"], ["gunung", "puncak"])):
-        vector[direction] += any(word in text.lower() for word in words)
-    return vector / np.linalg.norm(vector)
+
+    def questions(self, texts):
+        return np.array([self.vector(text) for text in texts])
+
+    passages = questions
+
+    def vector(self, text):
+        vector = np.full(384, 0.01, dtype=np.float32)
+        for direction, words in enumerate((["peru", "lima"], ["bayar", "transfer"], ["gunung", "puncak"])):
+            vector[direction] += any(word in text.lower() for word in words)
+        return vector / np.linalg.norm(vector)
+
+
+class OtherEncoder(FakeEncoder):
+    def vector(self, text):
+        return np.roll(super().vector(text), 5)
 
 
 @pytest.fixture(scope="module")
 def url(tmp_path_factory):
     server = pgserver.get_server(tmp_path_factory.mktemp("pg"))
     with psycopg.connect(server.get_uri(), autocommit=True) as connection:
-        vectors = np.array([fake_encode(passage_text(p)) for p in PASSAGES])
+        vectors = FakeEncoder().passages([passage_text(p) for p in PASSAGES])
         database.load(connection, PASSAGES, vectors)
     yield server.get_uri()
     server.cleanup()
@@ -38,7 +50,7 @@ def url(tmp_path_factory):
 def client(url):
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("DATABASE_URL", url)
-        patch.setattr(api, "load_encoder", lambda: fake_encode)
+        patch.setattr(api, "load_encoder", FakeEncoder)
         with TestClient(api.app) as client:
             yield client
 
@@ -80,7 +92,7 @@ def test_bad_requests_are_refused(client, bad):
 
 def test_vectors_from_another_model_are_refused(url, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", url)
-    monkeypatch.setattr(api, "load_encoder", lambda: lambda text: np.roll(fake_encode(text), 5))
+    monkeypatch.setattr(api, "load_encoder", OtherEncoder)
     with pytest.raises(RuntimeError, match="another model"), TestClient(api.app):
         pass
 

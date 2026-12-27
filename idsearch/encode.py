@@ -1,46 +1,59 @@
-"""Turn text into vectors: run the model, average the word vectors, scale to length 1."""
+"""Turn text into 384 numbers, so that texts with the same meaning end up close to each other."""
+
+import sys
 
 import numpy as np
 import torch
 from safetensors.torch import load_file
 from transformers import AutoModel, AutoTokenizer
 
-from idsearch.data import DATA, MODEL, TUNED, load_passages, passage_text
+from idsearch.data import DATA, load_passages, passage_text
 
 MAX_TOKENS = 128
+# folder, numbers that training changed, text in front of a question, text in front of a passage
+MODELS = {
+    "general": ("general", None, "", ""),
+    "trained": ("general", "trained.safetensors", "", ""),
+    "e5": ("e5", None, "query: ", "passage: "),  # its makers trained it with these words in front
+}
 
 
-def load_model(tuned=False):
-    """The public model. With tuned=True, the numbers that training changed are put on top."""
-    tokenizer, model = AutoTokenizer.from_pretrained(MODEL), AutoModel.from_pretrained(MODEL)
-    if tuned:
-        model.load_state_dict(load_file(TUNED), strict=False)
-    return tokenizer, model.eval()
+class Encoder:
+    def __init__(self, name):
+        folder, changed, self.before_question, self.before_passage = MODELS[name]
+        self.tokenizer = AutoTokenizer.from_pretrained(DATA / folder)
+        self.model = AutoModel.from_pretrained(DATA / folder).eval()
+        if changed:
+            self.model.load_state_dict(load_file(DATA / changed), strict=False)
 
+    def embed(self, texts):
+        """One row per text: run the model, average the word vectors, scale to length 1."""
+        batch = self.tokenizer(
+            texts, padding=True, truncation=True, max_length=MAX_TOKENS, return_tensors="pt"
+        )
+        words = self.model(**batch).last_hidden_state
+        mask = batch["attention_mask"].unsqueeze(-1)
+        average = (words * mask).sum(1) / mask.sum(1)
+        return torch.nn.functional.normalize(average, dim=1)
 
-def embed(tokenizer, model, texts):
-    """One row per text. Keeps gradients, so training uses the same function as search."""
-    batch = tokenizer(texts, padding=True, truncation=True, max_length=MAX_TOKENS, return_tensors="pt")
-    words = model(**batch).last_hidden_state
-    mask = batch["attention_mask"].unsqueeze(-1)
-    average = (words * mask).sum(1) / mask.sum(1)
-    return torch.nn.functional.normalize(average, dim=1)
+    def embed_all(self, texts, batch_size=64):
+        """Many texts, without training. Similar lengths go together, so little time is lost on padding."""
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+        vectors = torch.zeros(len(texts), self.model.config.hidden_size)
+        with torch.inference_mode():
+            for start in range(0, len(order), batch_size):
+                rows = order[start : start + batch_size]
+                vectors[rows] = self.embed([texts[i] for i in rows])
+        return vectors.numpy()
 
+    def questions(self, texts):
+        return self.embed_all([self.before_question + text for text in texts])
 
-def embed_all(tokenizer, model, texts, batch_size=64):
-    """Many texts without gradients. Similar lengths go together, so little time is lost on padding."""
-    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
-    vectors = torch.zeros(len(texts), model.config.hidden_size)
-    with torch.inference_mode():
-        for start in range(0, len(order), batch_size):
-            rows = order[start : start + batch_size]
-            vectors[rows] = embed(tokenizer, model, [texts[i] for i in rows])
-    return vectors.numpy()
+    def passages(self, texts):
+        return self.embed_all([self.before_passage + text for text in texts])
 
 
 if __name__ == "__main__":
+    name = sys.argv[1]
     texts = [passage_text(p) for p in load_passages()]
-    for tuned, name in ((False, "base.npy"), (True, "tuned.npy")):
-        if tuned and not TUNED.exists():
-            continue
-        np.save(DATA / name, embed_all(*load_model(tuned), texts).astype(np.float16))
+    np.save(DATA / f"{name}.npy", Encoder(name).passages(texts).astype(np.float16))

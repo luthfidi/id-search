@@ -7,7 +7,7 @@ import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
 
-from idsearch.data import DATA, TUNED, load_passages
+from idsearch.data import DATA, SERVED, load_passages
 from idsearch.keyword import STOPWORDS
 
 TABLE = """
@@ -69,6 +69,6 @@ def meaning_search(connection, vector, top=100):
 
 
 if __name__ == "__main__":
-    vectors = np.load(DATA / ("tuned.npy" if TUNED.exists() else "base.npy"))
+    vectors = np.load(DATA / f"{SERVED}.npy")
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as connection:
         load(connection, load_passages(), vectors)

@@ -9,7 +9,7 @@ from pathlib import Path
 DATA = Path(__file__).parent.parent / "data"
 QUESTIONS, CORPUS = DATA / "miracl-v1.0-id", DATA / "miracl-corpus-v1.0-id"  # as in download.py
 PASSAGES = DATA / "passages.jsonl"
-MODEL, TUNED = DATA / "model", DATA / "tuned.safetensors"  # the public model, and what training changed
+SERVED = "e5"  # the model the service uses, see the results in the README
 SAMPLE_SIZE = 50_000
 VALIDATION_QUESTIONS = 400
 

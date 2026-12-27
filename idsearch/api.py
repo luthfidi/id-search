@@ -10,7 +10,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse
 from psycopg_pool import ConnectionPool
 
-from idsearch.data import TUNED, passage_text
+from idsearch.data import SERVED, passage_text
 from idsearch.database import meaning_search, prepare
 from idsearch.fusion import combine
 from idsearch.keyword import BM25
@@ -24,8 +24,8 @@ class Searcher:
     Postgres can search words too, but its own ranking found far fewer right answers than BM25 (README).
     """
 
-    def __init__(self, pool, encode):
-        self.pool, self.encode = pool, encode
+    def __init__(self, pool, encoder):
+        self.pool, self.encoder = pool, encoder
         with pool.connection() as connection:
             rows = connection.execute("SELECT id, title, text FROM passages ORDER BY id").fetchall()
         self.ids = [row[0] for row in rows]
@@ -40,14 +40,14 @@ class Searcher:
             stored = connection.execute(
                 "SELECT meaning FROM passages WHERE id = %s", (first["id"],)
             ).fetchone()
-        if self.encode(passage_text(first)) @ stored[0].to_numpy() < 0.99:
+        if self.encoder.passages([passage_text(first)])[0] @ stored[0].to_numpy() < 0.99:
             raise RuntimeError("The stored vectors come from another model. Run python -m idsearch.database")
 
     def keyword(self, question, top=100):
         return [(self.ids[row], score) for row, score in self.bm25.search(question, top)]
 
     def meaning(self, question, top=100):
-        vector = self.encode(question)
+        vector = self.encoder.questions([question])[0]
         with self.pool.connection() as connection:
             return meaning_search(connection, vector, top)
 
@@ -56,10 +56,9 @@ class Searcher:
 
 
 def load_encoder():
-    from idsearch.encode import embed_all, load_model  # slow to import, and the tests replace this function
+    from idsearch.encode import Encoder  # slow to import, and the tests replace this function
 
-    tokenizer, model = load_model(tuned=TUNED.exists())
-    return lambda text: embed_all(tokenizer, model, [text])[0]
+    return Encoder(SERVED)
 
 
 @asynccontextmanager
