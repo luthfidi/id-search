@@ -2,7 +2,10 @@
 
 
 def combine(*lists, k=60, top=100):
-    """Reciprocal rank fusion: a passage earns 1 / (k + position) from every list it appears in."""
+    """Reciprocal rank fusion: a passage earns 1 / (k + position) from every list it appears in.
+
+    k = 60 comes from the paper that introduced it (Cormack and others, 2009). It was not tuned here.
+    """
     points = {}
     for results in lists:
         for position, (passage, _) in enumerate(results, start=1):

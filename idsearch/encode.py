@@ -24,7 +24,10 @@ class Encoder:
         self.tokenizer = AutoTokenizer.from_pretrained(DATA / folder)
         self.model = AutoModel.from_pretrained(DATA / folder).eval()
         if changed:
-            self.model.load_state_dict(load_file(DATA / changed), strict=False)
+            # Only the trained layers are in the file, so names may be missing. Unknown names mean a wrong file.
+            loaded = self.model.load_state_dict(load_file(DATA / changed), strict=False)
+            if loaded.unexpected_keys:
+                raise RuntimeError(f"{changed} does not fit this model: {loaded.unexpected_keys[:3]}")
 
     def embed(self, texts):
         """One row per text: run the model, average the word vectors, scale to length 1."""
