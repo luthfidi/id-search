@@ -39,9 +39,27 @@ I would not add a general embedding model and expect it to beat keywords. It cam
 
 - Searching 50,000 passages is easier than searching all 1.4 million. Do not compare these scores with published ones.
 - A passage that nobody judged counts as wrong. That is harder on search by meaning: people had judged 53% of its top ten, against 64% for keywords.
-- Some of the marks look wrong. For "Siapa pendiri hotel Hyatt Regency?" (who founded the Hyatt Regency hotels) the top five holds the article on the founder of the Hyatt chain, marked as not an answer.
+- Some of the marks look wrong. I read all 65 questions where both together had no marked passage in the top five. In 27 of them the answer was there, just not marked. For "Siapa pendiri hotel Hyatt Regency?" (who founded the Hyatt Regency hotels) the top five holds the article on the founder of the Hyatt chain. In 35 the topic was right but the answer was missing, one was off topic, and two questions were unclear. That is one person's reading ([my notes](results/misses.tsv)), so I left the scores as they are.
 - The models read the first 128 tokens of a passage, and 38% of the passages are longer. BM25 reads all of it.
-- The questions are in formal Indonesian. People type differently in a chat.
+- The questions are in formal Indonesian, and people type differently in a chat. See below.
+
+## Typed like a chat
+
+I retyped 50 of the questions the way I would send them to a friend ([the list](results/chat.tsv)).
+
+| A right passage in the top five | Formal | Chat |
+|---|---:|---:|
+| Keywords (BM25) | 94% | 88% |
+| Meaning (e5) | 88% | 88% |
+| Both together | 96% | 94% |
+
+Fifty questions are too few to be sure: the largest drop is three questions, and it could be luck. The misses do show what to test next:
+
+- "kapan india merdeka?" (when did India become free) lost its answer with keywords. The formal question asks for the "hari kemerdekaan", the independence day.
+- "ngo dinh diem" without the Vietnamese accents lost it with keywords too.
+- "gamki", the short name of a youth movement, lost it with meaning and with both together.
+
+I changed the meaning of two questions by accident, one with a typo and one with a missing word. Without them it is 90%, 88% and 94%.
 
 ## Run it
 
@@ -64,6 +82,7 @@ uv run python -m idsearch.train           # 107 minutes on two CPU cores
 uv run python -m idsearch.encode general
 uv run python -m idsearch.encode trained
 DATABASE_URL=postgresql://postgres:local@localhost/postgres uv run python -m idsearch.evaluate
+uv run python -m idsearch.chat_style      # the 50 chat questions, under a minute
 uv run pytest
 ```
 
@@ -78,5 +97,6 @@ uv run pytest
 | `api.py` | The search service (FastAPI) |
 | `train.py` | Trains the general model on 3,321 questions |
 | `evaluate.py`, `metrics.py` | The scores, and whether a difference is more than luck |
+| `chat_style.py` | The same test on questions typed like a chat |
 
 MIRACL and the general model ([paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2)) are under Apache 2.0, multilingual-e5-small is under MIT. The passages come from Wikipedia (CC BY-SA). The list of filler words comes from Apache Lucene.
