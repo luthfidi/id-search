@@ -2,7 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Indonesian search: words, meaning, both</title>
+<link rel="icon" href="data:,">
+<title>Indonesian search: keywords, meaning, both</title>
 <style>
   :root { color-scheme: light dark; --line: light-dark(#d9d6cf, #3a3a3a); --quiet: light-dark(#5c5a55, #a8a6a0); }
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 76rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
@@ -14,7 +15,7 @@
   h2 { font-size: 1rem; margin: 0; }
   .time, li p { color: var(--quiet); font-size: .875rem; margin: 0; }
   ol { padding: 0; list-style: none; }
-  li { border-top: 1px solid var(--line); padding: .75rem 0; }
+  li { border-top: 1px solid var(--line); padding: .75rem 0; overflow-wrap: anywhere; }
   .again { color: var(--quiet); font-weight: 400; font-size: .875rem; }
 </style>
 <h1>Ask in Indonesian, compare three ways to search</h1>
@@ -24,7 +25,7 @@
 </form>
 <main aria-live="polite"></main>
 <script>
-  const names = { keyword: "Words (BM25)", meaning: "Meaning (vectors)", combined: "Both" };
+  const names = { keyword: "Keywords (BM25)", meaning: "Meaning (e5)", combined: "Both together" };
   const main = document.querySelector("main");
   const add = (parent, tag, text, className) => {
     const element = parent.appendChild(document.createElement(tag));

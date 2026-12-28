@@ -5,6 +5,10 @@
 <link rel="icon" href="data:,">
 <title>Where keyword search and search by meaning disagree</title>
 <meta name="description" content="183 Indonesian questions where keyword search, search by meaning, or both missed the answer. Compare the top five results side by side.">
+<meta property="og:title" content="Where keyword search and search by meaning disagree">
+<meta property="og:description" content="Three ways to search in Indonesian, tested on 960 questions. See what each one finds and misses.">
+<meta property="og:image" content="https://luthfidi.github.io/id-search/search.png">
+<meta property="og:url" content="https://luthfidi.github.io/id-search/">
 <style>
   :root {
     color-scheme: light dark;
@@ -15,6 +19,7 @@
   body { font: 16px/1.5 system-ui, sans-serif; max-width: 80rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
   h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .5rem; text-wrap: balance; }
   header p { max-width: 65ch; margin: 0 0 .75rem; }
+  footer { margin-top: 2rem; font-size: .9rem; color: var(--quiet); }
   a { color: inherit; text-underline-offset: 3px; }
   button, select { font: inherit; color: inherit; min-height: 44px; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: .4rem; background: transparent; cursor: pointer; }
   option { background: Canvas; color: CanvasText; }
@@ -24,11 +29,12 @@
   nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
   nav select { flex: 1 1 16rem; min-width: 0; }
   #question { font-size: 1.25rem; line-height: 1.35; margin: 1.5rem 0 1rem; }
+  #note { max-width: 65ch; margin: 0 0 1.25rem; padding-left: .75rem; border-left: 3px solid var(--line); }
   main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 2rem 1.5rem; }
   h3 { font-size: 1rem; margin: 0; }
   ol { list-style: none; margin: .5rem 0 0; padding: 0; }
-  li { border-top: 1px solid var(--line); padding: .75rem 0; }
-  li p { margin: .25rem 0 0; font-size: .9rem; color: var(--quiet); overflow-wrap: anywhere; }
+  li { border-top: 1px solid var(--line); padding: .75rem 0; overflow-wrap: anywhere; }
+  li p { margin: .25rem 0 0; font-size: .9rem; color: var(--quiet); }
   .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
   .text.open { display: block; }
   .right { color: var(--right); font-weight: 600; }
@@ -48,11 +54,19 @@
   <button data-step="1">Next</button>
 </nav>
 <h2 id="question" lang="id" aria-live="polite"></h2>
+<p id="note" hidden></p>
 <main></main>
+<footer><p>The passages come from the Indonesian Wikipedia, under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>.</p></footer>
 <script type="module">
   const $ = (selector) => document.querySelector(selector);
   const columns = ["Keywords (BM25)", "Meaning (multilingual-e5-small)", "Both together"];
   const groups = { meaning: "Only meaning found it", keyword: "Only keywords found it", neither: "Neither found it" };
+  const notes = {
+    "answered, not marked": "the answer is there, it is just not marked.",
+    "right topic, no answer": "the topic is right, but the answer is not there.",
+    "wrong topic": "they are about something else.",
+    "unclear question": "the question itself is unclear.",
+  };
   const add = (parent, tag, text, className) => {
     const element = parent.appendChild(document.createElement(tag));
     element.textContent = text;
@@ -70,14 +84,17 @@
     throw new Error("data.json did not load");
   }
   const total = Object.values(data.groups).reduce((sum, list) => sum + list.length, 0);
-  $("#intro").textContent = `${data.questions} Indonesian questions, three ways to search 50,000 Wikipedia passages. For ${data.questions - total} questions, keywords and meaning both had a right passage in the top five. These are the other ${total}.`;
+  const [words, meaning, both] = data.found.map((n) => `${((100 * n) / data.questions).toFixed(1)}%`);
+  $("#intro").textContent = `${data.questions} Indonesian questions, three ways to search 50,000 Wikipedia passages. Keywords put a right passage in the top five for ${words} of them, meaning for ${meaning}, and both together for ${both}. Below are the ${total} questions that keywords or meaning missed.`;
 
+  // Shown first, because the difference is easy to see: a people, and results about other peoples.
+  const FIRST = "5503";
   // The address holds the question, so a link opens the same one.
   const find = (id) => Object.entries(data.groups).flatMap(([name, list]) => list.map((q, at) => ({ name, list, at, q }))).find(({ q }) => q.id === id);
   const go = (id) => { location.hash = id; };
 
   function show() {
-    const { name, list, at, q } = find(location.hash.slice(1)) ?? find(data.groups.meaning[0].id);
+    const { name, list, at, q } = find(location.hash.slice(1)) ?? find(FIRST);
     for (const button of document.querySelectorAll("[data-group]")) {
       button.textContent = `${groups[button.dataset.group]} (${data.groups[button.dataset.group].length})`;
       button.setAttribute("aria-pressed", button.dataset.group === name);
@@ -87,6 +104,8 @@
     $('[data-step="-1"]').disabled = at === 0;
     $('[data-step="1"]').disabled = at === list.length - 1;
     $("#question").textContent = q.text;
+    $("#note").hidden = !q.note;
+    $("#note").textContent = q.note ? `I read the five results of both together: ${notes[q.note]}` : "";
     $("main").replaceChildren();
     q.lists.forEach((found, i) => {
       const column = $("main").appendChild(document.createElement("section"));
