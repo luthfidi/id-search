@@ -13,7 +13,7 @@ dependencies = [
   "safetensors>=0.4",
   "scipy>=1.14",
   "torch>=2.5",
-  "transformers>=4.46,<5",
+  "transformers>=5.25",
   "uvicorn>=0.32",
 ]
 
