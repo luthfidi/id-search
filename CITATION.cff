@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use these results or this code, please cite this repository.
+type: software
+title: "id-search: does search by meaning beat keyword search for Indonesian questions?"
+authors:
+  - given-names: Luthfi
+    family-names: Hadi
+repository-code: https://github.com/luthfidi/id-search
+url: https://luthfidi.github.io/id-search/
+license: MIT
+date-released: "2026-12-28"
+keywords:
+  - information retrieval
+  - semantic search
+  - BM25
+  - Indonesian
