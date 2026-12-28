@@ -46,7 +46,11 @@ def exact_search(passage_vectors, vector):
 
 
 def rank_everything(questions, passages, connection=None):
-    """{method: {question id: [(passage id, score)]}} and {step: milliseconds}"""
+    """{method: {question id: [(passage id, score)]}}, {step: milliseconds} and what the index finds.
+
+    Meaning is scored against every vector. The service asks the index instead, which is faster and
+    skips some passages, so with a database that is scored as well.
+    """
     ids = [p["docid"] for p in passages]
     rankings, ms = {}, {}
 
@@ -71,6 +75,8 @@ def rank_everything(questions, passages, connection=None):
     if connection:  # the database holds the vectors of the served model
         search = partial(database.meaning_search, connection)
         found, ms["vector index"] = timed(question_vectors[SERVED], search)
+        rankings["meaning, as served"] = found
+        rankings["combined, as served"] = {q: combine(rankings["keyword"][q], found[q]) for q in questions}
         exact = rankings[f"meaning, {SERVED}"]
         same = [len({p for p, _ in found[q]} & {p for p, _ in exact[q]}) / 100 for q in questions]
         index = round(float(np.mean(same)), 3)
@@ -107,6 +113,8 @@ def summarise(rankings, judged, questions):
     pairs = [(method, "keyword") for method in scores if method != "keyword"]
     pairs += [(f"{kind}, trained", f"{kind}, general") for kind in ("meaning", "combined")]
     pairs += [(f"combined, {model}", f"meaning, {model}") for model in MODELS]
+    pairs += [(f"{kind}, as served", f"{kind}, {SERVED}") for kind in ("meaning", "combined")]
+    pairs = [pair for pair in pairs if pair[0] in scores]  # nothing is served without a database
     differences = {f"{better} - {than}": compare(scores, better, than) for better, than in pairs}
     return {"questions": len(questions), "methods": methods, "differences": differences}
 

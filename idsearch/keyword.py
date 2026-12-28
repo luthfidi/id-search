@@ -5,6 +5,7 @@ collection (idf), and when the passage is short.
 """
 
 import re
+import unicodedata
 from array import array
 from collections import Counter
 from pathlib import Path
@@ -19,9 +20,15 @@ LINES = (Path(__file__).parent / "stopwords.txt").read_text(encoding="utf-8").sp
 STOPWORDS = {line for line in LINES if line and not line.startswith("#")}
 
 
+def fold(text):
+    """Small letters without accents, because people leave them out: Ngô Đình Diệm -> ngo dinh diem."""
+    letters = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))  # đ is a letter of its own
+    return "".join(c for c in letters if not unicodedata.combining(c))
+
+
 def split_words(text):
     """The words that say something about the topic, reduced to their base form."""
-    return STEMMER.stemWords([w for w in re.findall(r"\w+", text.lower()) if w not in STOPWORDS])
+    return STEMMER.stemWords([w for w in re.findall(r"\w+", fold(text)) if w not in STOPWORDS])
 
 
 class BM25:

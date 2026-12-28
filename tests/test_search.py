@@ -44,6 +44,10 @@ def test_bm25_matches_word_forms():
     assert [row for row, _ in search.search("membayar")] == [0]
 
 
+def test_accents_do_not_matter():
+    assert split_words("Ngô Đình Diệm") == split_words("ngo dinh diem") == ["ngo", "dinh", "diem"]
+
+
 def test_filler_words_do_not_count():
     assert split_words("Siapakah yang akan membeli bola lampu?") == ["beli", "bola", "lampu"]
 
