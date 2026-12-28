@@ -4,7 +4,7 @@
 
 Does search by meaning beat keyword search for Indonesian questions?
 
-**On its own, no. Together, yes.** The two miss different questions.
+On its own it does about as well. Both together do clearly better, because they miss different questions.
 
 I built a chatbot over a news archive that searches by keyword, and I wanted to know what it misses. So I compared the options on [MIRACL](https://huggingface.co/datasets/miracl/miracl), a public set of Indonesian questions where people marked which Wikipedia passages answer them.
 
@@ -70,24 +70,24 @@ The test questions are in formal Indonesian. I retyped 50 of them the way I woul
 
 Fifty questions are too few to be sure: the largest drop is two questions, and it could be luck. The single misses told me more.
 
-- **Fixed:** "ngo dinh diem" without the Vietnamese accents lost its answer with keywords, because "Ngô" and "ngo" counted as different words. Accents are now ignored. Before that, keywords stood at 88% here. On the 960 questions it changed no percentage, so I can only say that it does no harm there.
-- **Open:** "kapan india merdeka?" (when did India become free) loses its answer with keywords. The formal question asks for the "hari kemerdekaan", the independence day.
-- **Open:** "gamki", the short name of a youth movement, loses it with meaning and with both together.
+"ngo dinh diem" without the Vietnamese accents lost its answer with keywords, because "Ngô" and "ngo" counted as different words. I fixed that by ignoring accents, which took keywords from 88% to 90% here. On the 960 questions it changed no percentage.
+
+Two others are still open. "kapan india merdeka?" (when did India become free) loses its answer with keywords, while the formal question, which asks for the "hari kemerdekaan" (independence day), finds it. "gamki", the short name of a youth movement, loses it with meaning and with both together.
 
 I changed the meaning of two questions by accident, one with a typo and one with a missing word. Without them, chat stands at 92%, 88% and 94%.
 
 ## Where I checked myself
 
-- **Is this BM25 any good?** On the full collection of 1.4 million passages it scores 0.445, against 0.449 in the published results.
-- **Did the test leak into my training?** At first, yes. 42 training questions repeated a test question, and another 196 had no answer left once I took out the passages that are answers in the test. Both are gone before training starts.
-- **Does e5 know the answers already?** Its makers trained it on MIRACL's training set, and half of the test questions share a right passage with that set. On the 471 that share nothing, both together still win: 90.7% against 86.0%.
-- **Does the service do as well as the table?** Almost. The table compares a question with every vector. The service asks an index, which is faster and skips some passages: 92.8% for both together.
+- The BM25 here uses no search library, so I compared it with the published one. On the full collection of 1.4 million passages it scores 0.445. The MIRACL paper reports 0.449.
+- At first the test leaked into my training. 42 training questions repeated a test question, and another 196 had no answer left once I took out the passages that are answers in the test. Both are gone before training starts.
+- e5 may know some answers already. Its makers trained it on MIRACL's training set, and half of the test questions share a right passage with that set. On the 471 that share nothing, both together still win: 90.7% against 86.0%.
+- The running service does slightly worse than the table. The table compares a question with every vector. The service asks an index, which is faster and skips some passages: 92.8% for both together.
 
 ## What these numbers do not say
 
 - Searching 50,000 passages is easier than searching all 1.4 million. Do not compare these scores with published ones.
 - A passage that nobody judged counts as wrong. That is harder on search by meaning: people had judged 53% of its top ten, against 64% for keywords.
-- The models read the first 128 tokens of a passage, and 38% of the passages are longer. BM25 reads all of it.
+- e5 reads the first 128 tokens of a passage, and 39% of the passages are longer. BM25 reads all of it.
 
 ## Run it
 
