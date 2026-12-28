@@ -16,7 +16,7 @@ from idsearch.metrics import difference, hit
 
 
 def main():
-    lines = (RESULTS / "chat.tsv").read_text().splitlines()[1:]
+    lines = (RESULTS / "chat.tsv").read_text(encoding="utf-8").splitlines()[1:]
     ids, formal, chat = zip(*(line.split("\t") for line in lines), strict=True)
     judged, passages = read_judgments("dev"), load_passages()
     words, encoder = BM25([passage_text(p) for p in passages]), Encoder(SERVED)
@@ -41,7 +41,7 @@ def main():
         for method, by in hits.items()
     }
     text = json.dumps({"questions": len(ids), "hit5": summary}, indent=2, ensure_ascii=False)
-    (RESULTS / "chat.json").write_text(text + "\n")
+    (RESULTS / "chat.json").write_text(text + "\n", encoding="utf-8")
     print(text)
 
 

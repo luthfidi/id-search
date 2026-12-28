@@ -51,7 +51,8 @@ def main():
         "groups": groups,
         "passages": [text[p] for p in used],
     }
-    (DOCS / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    page = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    (DOCS / "data.json").write_text(page, encoding="utf-8")
     print({name: len(found) for name, found in groups.items()}, len(used), "passages")
 
 

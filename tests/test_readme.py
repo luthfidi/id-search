@@ -8,9 +8,10 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 SCORES = json.loads((ROOT / "results/scores.json").read_text())
-CHAT = json.loads((ROOT / "results/chat.json").read_text())["hit5"]
-PAGE = json.loads((ROOT / "docs/data.json").read_text())
-NOTES = [line.split("\t")[2] for line in (ROOT / "results/misses.tsv").read_text().splitlines()[1:]]
+CHAT = json.loads((ROOT / "results/chat.json").read_text(encoding="utf-8"))["hit5"]
+PAGE = json.loads((ROOT / "docs/data.json").read_text(encoding="utf-8"))
+MISSES = (ROOT / "results/misses.tsv").read_text(encoding="utf-8").splitlines()[1:]
+NOTES = [line.split("\t")[2] for line in MISSES]
 
 
 METHODS = ("postgres", "keyword", "meaning, general", "meaning, trained", "meaning, e5", "combined, e5")
@@ -38,6 +39,6 @@ def measured():
 
 @pytest.mark.parametrize("name, point", [("README.md", "."), ("README.id.md", ",")])
 def test_readme_shows_what_was_measured(name, point):
-    text = (ROOT / name).read_text().replace("*", "").replace("\n", " ")
+    text = (ROOT / name).read_text(encoding="utf-8").replace("*", "").replace("\n", " ")
     missing = [number for number in measured() if number.replace(".", point) not in text]
     assert not missing
